@@ -21,14 +21,7 @@ pub type DbState = Arc<RwLock<Vec<Task>>>;
 
 
 async fn fallback_handler() -> impl IntoResponse {
-    (
-        StatusCode::NOT_FOUND,
-        Json(serde_json::json!({ "error": "Route not found" })),
-    )
-}
-
-async fn admin_hello() -> impl IntoResponse {
-    Json(serde_json::json!({ "message": "Hello, Admin!" }))
+    (StatusCode::NOT_FOUND, Json(serde_json::json!({ "error": "Route not found" })),)
 }
 
 #[tokio::main]
@@ -37,17 +30,16 @@ async fn main() {
 
     let app = Router::new()
         .route("/", get(|| async { "Hello, World!" }))
-        .route(
-            "/admin/hello",
-            get(admin_hello).layer(middleware::from_fn(admin_middleware)),
-        )
+        .nest("/auth", authHandler::authHandler())
+        .nest("/admin", get(admin_hello),)
         .nest("/tasks", taskHandler::taskHandler())
         .fallback(fallback_handler)
         .layer(middleware::from_fn(global_exception_handler))
         .with_state(shared_db);
 
     let listener = tokio::net::TcpListener::bind("0.0.0.0:3000").await.unwrap();
-    println!("Server running on http://localhost:3000");
+    let port = 6157;
+    println!("Server running on http://localhost:{port}");
 
     axum::serve(listener, app).await.unwrap();
 }

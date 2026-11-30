@@ -10,6 +10,7 @@ use axum::response::IntoResponse;
 use crate::models::task::CreateTaskPayload;
 use serde_json;
 
+
 pub authHandler() -> Router<DbState> {
     Router::new()
         .route("/login", get(getAllTasksHandler).post(createTaskHandler))
