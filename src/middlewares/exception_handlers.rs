@@ -1,7 +1,12 @@
-use axum::{http::StatusCode, middleware::Next, response::{IntoResponse, Response}, Json};
+use axum::{
+    extract::Request,
+    http::StatusCode,
+    middleware::Next,
+    response::{IntoResponse, Response},
+    Json,
+};
 
-
-async fn global_exception_handler(req: Request, next: Next) -> Response {
+pub async fn global_exception_handler(req: Request, next: Next) -> Response {
     let response = next.run(req).await;
     if response.status().is_server_error() {
         return (
@@ -12,4 +17,5 @@ async fn global_exception_handler(req: Request, next: Next) -> Response {
     }
     response
 }
+
 

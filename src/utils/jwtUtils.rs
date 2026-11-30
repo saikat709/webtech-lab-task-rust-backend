@@ -1,15 +1,32 @@
+use jsonwebtoken::{Algorithm, DecodingKey, EncodingKey, Header, Validation, decode, encode};
 use serde::{Deserialize, Serialize};
-use jsonwebtoken::{decode, DecodingKey, Validation, Algorithm};
+use std::time::{SystemTime, UNIX_EPOCH};
+
+const JWT_SECRET: &[u8] = b"secret";
+const TOKEN_TTL_SECS: u64 = 86_400;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
-struct Claims {
-   sub: String,
-   company: String
+pub struct Claims {
+    pub sub: String,
+    pub exp: usize,
 }
 
-pub fn encodeJwt((title: String) -> Option<string>) { 
-    encode(&Header::default(), &my_claims, &EncodingKey::from_secret("secret".as_ref()).unwrap()).unwrap();
+pub fn encodeJwt(username: &str) -> Option<String> {
+    let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
+    let claims = Claims {
+        sub: username.to_string(),
+        exp: (now + TOKEN_TTL_SECS) as usize,
+    };
+
+    let key = EncodingKey::from_secret(JWT_SECRET).ok()?;
+
+    encode(&Header::default(), &claims, &key).ok()
 }
-pub fun decodeJwt(title: String) -> Option<string> {
-    decode::<Claims>(&token, &DecodingKey::from_secret(title.as_ref()).unwrap(), &Validation::new(Algorithm::HS256));
+
+pub fn decodeJwt(token: &str) -> Option<Claims> {
+    let key = DecodingKey::from_secret(JWT_SECRET).ok()?;
+
+    decode::<Claims>(token, &key, &Validation::new(Algorithm::HS256))
+        .map(|data| data.claims)
+        .ok()
 }

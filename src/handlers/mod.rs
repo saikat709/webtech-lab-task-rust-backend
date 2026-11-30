@@ -1,3 +1,3 @@
 pub mod taskHandler;
-pub mod adminHandlerk;
+pub mod adminHandler;
 pub mod authHandler;

@@ -1,7 +1,12 @@
-use axum::{http::StatusCode, middleware::Next, response::{IntoResponse, Response}, Json};
+use axum::{
+    extract::Request,
+    http::StatusCode,
+    middleware::Next,
+    response::{IntoResponse, Response},
+    Json,
+};
 
-
-async fn admin_middleware(req: Request, next: Next) -> Response {
+pub async fn admin_middleware(req: Request, next: Next) -> Response {
     let token = req
         .headers()
         .get("Authorization")

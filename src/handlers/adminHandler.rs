@@ -1,22 +1,11 @@
-use crate::services::taskService;
-use crate::DbState;
-use axum::extract::Json;
-use axum::{Router, routing::{
-    get, patch
-}};
-use axum::http::StatusCode;
-use axum::extract::{Path, State};
+use crate::middlewares::auth;
 use axum::response::IntoResponse;
-use crate::models::task::CreateTaskPayload;
-use serde_json;
+use axum::{Json, Router, middleware, routing::get};
 
-use crate:middlewares:auth;
-
-pub adminHandler() -> Router<DbState> {
+pub fn adminHandler() -> Router {
     Router::new()
-        .route("/", get(getAllTasksHandler).post(createTaskHandler))
         .route("/hello", get(admin_hello))
-        .layer(auth::admin_middleware)
+        .layer(middleware::from_fn(auth::admin_middleware))
 }
 
 async fn admin_hello() -> impl IntoResponse {
