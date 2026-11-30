@@ -6,6 +6,7 @@ mod services;
 mod utils;
 
 use crate::handlers::{adminHandler, authHandler, taskHandler};
+use crate::middlewares::cors::cors_middleware;
 use crate::middlewares::exception_handlers::global_exception_handler;
 use crate::models::task::Task;
 use axum::{
@@ -38,7 +39,8 @@ async fn main() {
         .nest("/auth", authHandler::authHandler())
         .nest("/admin", adminHandler::adminHandler())
         .fallback(fallback_handler)
-        .layer(middleware::from_fn(global_exception_handler));
+        .layer(middleware::from_fn(global_exception_handler))
+        .layer(middleware::from_fn(cors_middleware));
 
     let port = 3456;
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))
