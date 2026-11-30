@@ -2,6 +2,7 @@ mod handlers;
 mod models;
 mod repositories;
 mod services;
+mod middlewares;
 
 use axum::{
     extract::Request,
@@ -18,39 +19,12 @@ use tokio::sync::RwLock;
 
 pub type DbState = Arc<RwLock<Vec<Task>>>;
 
-async fn global_exception_handler(req: Request, next: Next) -> Response {
-    let response = next.run(req).await;
-    if response.status().is_server_error() {
-        return (
-            StatusCode::INTERNAL_SERVER_ERROR,
-            Json(serde_json::json!({ "error": "Internal Server Error" })),
-        )
-            .into_response();
-    }
-    response
-}
 
 async fn fallback_handler() -> impl IntoResponse {
     (
         StatusCode::NOT_FOUND,
         Json(serde_json::json!({ "error": "Route not found" })),
     )
-}
-
-async fn admin_middleware(req: Request, next: Next) -> Response {
-    let token = req
-        .headers()
-        .get("Authorization")
-        .and_then(|v| v.to_str().ok());
-
-    match token {
-        Some("admin") | Some("Bearer admin") => next.run(req).await,
-        _ => (
-            StatusCode::UNAUTHORIZED,
-            Json(serde_json::json!({ "error": "Unauthorized" })),
-        )
-            .into_response(),
-    }
 }
 
 async fn admin_hello() -> impl IntoResponse {
