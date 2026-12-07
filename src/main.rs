@@ -34,8 +34,11 @@ async fn main() {
     let shared_db = Arc::new(RwLock::new(Vec::new()));
 
     let app = Router::new()
-        .route("/", get(|| async { "Hello, World!" }))
-        .route("/auth.html", get(|| async { Html(include_str!("../auth.html")) }))
+        .route("/", get(|| async { Html(include_str!("../index.html")) }))
+        .route(
+            "/health",
+            get(|| async { (StatusCode::OK, Json(serde_json::json!({ "status": "ok" }))) }),
+        )
         .nest("/tasks", taskHandler::taskHandler())
         .with_state(shared_db)
         .nest("/auth", authHandler::authHandler())
@@ -44,7 +47,7 @@ async fn main() {
         .layer(middleware::from_fn(global_exception_handler))
         .layer(middleware::from_fn(cors_middleware));
 
-    let port = 3456;
+    let port = 3000; // 3456;
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))
         .await
         .unwrap();

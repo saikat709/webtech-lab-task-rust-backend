@@ -207,7 +207,7 @@ async fn verifyEmail(
             )
                 .into_response();
         }
-        return Redirect::temporary("/auth.html?error=Invalid+or+expired+verification+token")
+        return Redirect::temporary("/?error=Invalid+or+expired+verification+token")
             .into_response();
     };
 
@@ -219,7 +219,7 @@ async fn verifyEmail(
             )
                 .into_response();
         }
-        return Redirect::temporary("/auth.html?error=Verification+token+has+expired")
+        return Redirect::temporary("/?error=Verification+token+has+expired")
             .into_response();
     }
 
@@ -232,7 +232,7 @@ async fn verifyEmail(
             )
                 .into_response();
         }
-        return Redirect::temporary("/auth.html?error=User+not+found").into_response();
+        return Redirect::temporary("/?error=User+not+found").into_response();
     };
 
     user.verified = true;
@@ -245,7 +245,7 @@ async fn verifyEmail(
             .into_response();
     }
 
-    Redirect::temporary("/auth.html?verified=true").into_response()
+    Redirect::temporary("/?verified=true").into_response()
 }
 
 async fn loginUser(
@@ -339,7 +339,7 @@ async fn forgotPassword(
         },
     );
 
-    let reset_link = format!("{}/auth.html?reset_token={}", base_url(), token);
+    let reset_link = format!("{}/?reset_token={}", base_url(), token);
     let body = format!(
         "TaskManager Password Reset\n\nClick the link below to reset your password:\n{}\n\nOr use this reset token: {}\n\nThis token expires in 15 minutes.",
         reset_link, token
@@ -428,7 +428,7 @@ async fn googleLogin(State(state): State<AuthState>) -> impl IntoResponse {
         Ok(p) => p,
         Err(err) => {
             eprintln!("Google OAuth config error: {err}");
-            return Redirect::temporary("/auth.html?error=Google+OAuth+is+not+configured")
+            return Redirect::temporary("/?error=Google+OAuth+is+not+configured")
                 .into_response();
         }
     };
@@ -451,7 +451,7 @@ async fn googleLogin(State(state): State<AuthState>) -> impl IntoResponse {
         .await;
 
     let Some(url) = result.ok().and_then(|c| c.state).and_then(|s| s.url_generated) else {
-        return Redirect::temporary("/auth.html?error=Failed+to+start+Google+login")
+        return Redirect::temporary("/?error=Failed+to+start+Google+login")
             .into_response();
     };
 
@@ -465,17 +465,17 @@ async fn googleCallback(
     let provider = match google_provider() {
         Ok(p) => p,
         Err(_) => {
-            return Redirect::temporary("/auth.html?error=Google+OAuth+is+not+configured")
+            return Redirect::temporary("/?error=Google+OAuth+is+not+configured")
                 .into_response();
         }
     };
 
     let Some(verifier) = state.oauth_states.write().await.remove(&query.state) else {
-        return Redirect::temporary("/auth.html?error=Invalid+OAuth+state").into_response();
+        return Redirect::temporary("/?error=Invalid+OAuth+state").into_response();
     };
 
     let Ok(access_token) = provider.generate_token(query.code, verifier).await else {
-        return Redirect::temporary("/auth.html?error=Failed+to+exchange+Google+auth+code")
+        return Redirect::temporary("/?error=Failed+to+exchange+Google+auth+code")
             .into_response();
     };
 
@@ -486,17 +486,17 @@ async fn googleCallback(
         .send()
         .await
     else {
-        return Redirect::temporary("/auth.html?error=Failed+to+fetch+Google+profile")
+        return Redirect::temporary("/?error=Failed+to+fetch+Google+profile")
             .into_response();
     };
 
     let Ok(info) = resp.json::<GoogleUserInfo>().await else {
-        return Redirect::temporary("/auth.html?error=Invalid+Google+profile+response")
+        return Redirect::temporary("/?error=Invalid+Google+profile+response")
             .into_response();
     };
 
     if info.email_verified == Some(false) {
-        return Redirect::temporary("/auth.html?error=Google+email+is+not+verified")
+        return Redirect::temporary("/?error=Google+email+is+not+verified")
             .into_response();
     }
 
@@ -527,8 +527,8 @@ async fn googleCallback(
     drop(users);
 
     let Some(jwt) = jwtUtils::encodeJwt(&user_name, &user_role) else {
-        return Redirect::temporary("/auth.html?error=Failed+to+generate+JWT").into_response();
+        return Redirect::temporary("/?error=Failed+to+generate+JWT").into_response();
     };
 
-    Redirect::temporary(&format!("/auth.html?token={jwt}")).into_response()
+    Redirect::temporary(&format!("/?token={jwt}")).into_response()
 }
