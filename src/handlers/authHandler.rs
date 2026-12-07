@@ -45,9 +45,18 @@ async fn registerUser(
         );
     };
 
+    let role = payload
+        .role
+        .as_deref()
+        .map(str::trim)
+        .filter(|r| !r.is_empty())
+        .unwrap_or("user")
+        .to_string();
+
     users.push(User {
         name: payload.name,
         hash: password_hash,
+        role,
     });
 
     (
@@ -75,7 +84,7 @@ async fn loginUser(
         );
     }
 
-    let Some(token) = jwtUtils::encodeJwt(&user.name) else {
+    let Some(token) = jwtUtils::encodeJwt(&user.name, &user.role) else {
         return (
             StatusCode::INTERNAL_SERVER_ERROR,
             Json(serde_json::json!({ "error": "Failed to generate token" })),
@@ -98,5 +107,8 @@ async fn currentUser(headers: HeaderMap) -> impl IntoResponse {
         );
     };
 
-    (StatusCode::OK, Json(serde_json::json!({ "name": claims.sub })))
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({ "name": claims.sub, "role": claims.role })),
+    )
 }

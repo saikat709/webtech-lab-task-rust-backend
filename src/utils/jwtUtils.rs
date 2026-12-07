@@ -8,13 +8,15 @@ const TOKEN_TTL_SECS: u64 = 86_400;
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct Claims {
     pub sub: String,
+    pub role: String,
     pub exp: usize,
 }
 
-pub fn encodeJwt(username: &str) -> Option<String> {
+pub fn encodeJwt(username: &str, role: &str) -> Option<String> {
     let now = SystemTime::now().duration_since(UNIX_EPOCH).ok()?.as_secs();
     let claims = Claims {
         sub: username.to_string(),
+        role: role.to_string(),
         exp: (now + TOKEN_TTL_SECS) as usize,
     };
 
