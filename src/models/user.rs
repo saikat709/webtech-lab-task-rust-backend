@@ -33,3 +33,9 @@ pub struct ResetPasswordPayload {
     pub token: String,
     pub new_password: String,
 }
+
+#[derive(Debug, Deserialize)]
+pub struct ChangePasswordPayload {
+    pub current_password: Option<String>,
+    pub new_password: String,
+}

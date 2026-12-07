@@ -34,7 +34,7 @@ async fn main() {
     let shared_db = Arc::new(RwLock::new(Vec::new()));
 
     let app = Router::new()
-        .route("/", get(|| async { Html(include_str!("../index.html")) }))
+        .route("/", get(|| async { Html(include_str!("./index.html")) }))
         .route(
             "/health",
             get(|| async { (StatusCode::OK, Json(serde_json::json!({ "status": "ok" }))) }),

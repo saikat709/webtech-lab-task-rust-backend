@@ -237,7 +237,6 @@
 
       <div class="link-row">
         <button class="link-btn" onclick="showView('forgotView')">Forgot password?</button>
-        <button class="link-btn" onclick="showView('resetView')">Have a reset token?</button>
       </div>
 
       <div class="divider">or</div>
@@ -258,19 +257,14 @@
 
       <div class="link-row">
         <button class="link-btn" onclick="showView('authView')">Back to Login</button>
-        <button class="link-btn" onclick="showView('resetView')">Enter Reset Token</button>
       </div>
     </div>
 
     <div id="resetView" class="hidden">
       <h1>Reset Password</h1>
-      <p class="subtitle">Enter your reset token and new password</p>
+      <p class="subtitle">Choose a new password for your account</p>
 
       <form onsubmit="handleResetSubmit(event)">
-        <div class="field">
-          <label for="resetToken">Reset Token</label>
-          <input id="resetToken" type="text" placeholder="Paste reset token" required />
-        </div>
         <div class="field">
           <label for="newPassword">New Password</label>
           <input id="newPassword" type="password" placeholder="Enter new password" required autocomplete="new-password" />
@@ -297,6 +291,20 @@
 
       <button class="btn btn-secondary" onclick="verifySession()">Verify Session (/auth/me)</button>
       <button class="btn btn-secondary" onclick="testAdmin()">Test Admin Route (/admin/hello)</button>
+      <button class="btn btn-secondary" onclick="toggleChangePassword()">Change Password</button>
+
+      <form id="changePasswordForm" class="hidden" style="margin-top: 14px;" onsubmit="handleChangePasswordSubmit(event)">
+        <div class="field">
+          <label for="currentPassword">Current Password (leave blank if Google login)</label>
+          <input id="currentPassword" type="password" placeholder="Current password" autocomplete="current-password" />
+        </div>
+        <div class="field">
+          <label for="changeNewPassword">New Password</label>
+          <input id="changeNewPassword" type="password" placeholder="New password" required autocomplete="new-password" />
+        </div>
+        <button class="btn btn-primary" id="changePwBtn" type="submit">Update Password</button>
+      </form>
+
       <button class="btn btn-danger" onclick="logout()">Logout</button>
     </div>
 
@@ -306,6 +314,7 @@
   <script>
     const API = location.protocol === "file:" ? "http://localhost:3456" : "";
     let mode = "login";
+    let pendingResetToken = "";
 
     const views = ["authView", "forgotView", "resetView", "dashboardView"];
     const alertBox = document.getElementById("alert");
@@ -421,7 +430,6 @@
     async function handleResetSubmit(event) {
       event.preventDefault();
       clearAlert();
-      const token = document.getElementById("resetToken").value.trim();
       const new_password = document.getElementById("newPassword").value;
       const btn = document.getElementById("resetBtn");
       btn.disabled = true;
@@ -429,16 +437,60 @@
         const res = await fetch(`${API}/auth/reset-password`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token, new_password }),
+          body: JSON.stringify({ token: pendingResetToken, new_password }),
         });
         const data = await res.json().catch(() => ({}));
         if (!res.ok) {
           showAlert(data.error || `Request failed (${res.status})`, "error");
           return;
         }
+        pendingResetToken = "";
+        document.getElementById("newPassword").value = "";
         showView("authView");
         setMode("login");
         showAlert(data.message || "Password reset successfully.", "success");
+      } catch (err) {
+        showAlert(`Network error: ${err.message}`, "error");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function toggleChangePassword() {
+      document.getElementById("changePasswordForm").classList.toggle("hidden");
+    }
+
+    async function handleChangePasswordSubmit(event) {
+      event.preventDefault();
+      clearAlert();
+      const token = localStorage.getItem("token");
+      if (!token) return;
+
+      const currentPassword = document.getElementById("currentPassword").value;
+      const newPassword = document.getElementById("changeNewPassword").value;
+      const btn = document.getElementById("changePwBtn");
+      btn.disabled = true;
+      try {
+        const res = await fetch(`${API}/auth/change-password`, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+          body: JSON.stringify({
+            current_password: currentPassword || null,
+            new_password: newPassword,
+          }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showAlert(data.error || `Request failed (${res.status})`, "error");
+          return;
+        }
+        document.getElementById("currentPassword").value = "";
+        document.getElementById("changeNewPassword").value = "";
+        document.getElementById("changePasswordForm").classList.add("hidden");
+        showAlert(data.message || "Password changed successfully.", "success");
       } catch (err) {
         showAlert(`Network error: ${err.message}`, "error");
       } finally {
@@ -513,8 +565,8 @@
       }
 
       if (resetToken) {
+        pendingResetToken = resetToken;
         showView("resetView");
-        document.getElementById("resetToken").value = resetToken;
         history.replaceState({}, "", window.location.pathname);
         return;
       }

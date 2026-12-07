@@ -1,5 +1,6 @@
 use crate::models::user::{
-    ForgotPasswordPayload, LoginPayload, RegisterPayload, ResetPasswordPayload, User,
+    ChangePasswordPayload, ForgotPasswordPayload, LoginPayload, RegisterPayload,
+    ResetPasswordPayload, User,
 };
 use crate::utils::{email, hash, jwtUtils};
 use axum::extract::{Json, Query, State};
@@ -104,6 +105,7 @@ pub fn authHandler() -> Router {
         .route("/verify-email", get(verifyEmail))
         .route("/forgot-password", post(forgotPassword))
         .route("/reset-password", post(resetPassword))
+        .route("/change-password", post(changePassword))
         .route("/google", get(googleLogin))
         .route("/google/callback", get(googleCallback))
         .with_state(state)
@@ -405,6 +407,63 @@ async fn resetPassword(
     (
         StatusCode::OK,
         Json(serde_json::json!({ "message": "Password reset successfully" })),
+    )
+}
+
+async fn changePassword(
+    State(state): State<AuthState>,
+    headers: HeaderMap,
+    Json(payload): Json<ChangePasswordPayload>,
+) -> impl IntoResponse {
+    let token = headers
+        .get("Authorization")
+        .and_then(|v| v.to_str().ok())
+        .and_then(|v| v.strip_prefix("Bearer "));
+
+    let Some(claims) = token.and_then(jwtUtils::decodeJwt) else {
+        return (
+            StatusCode::UNAUTHORIZED,
+            Json(serde_json::json!({ "error": "Unauthorized" })),
+        );
+    };
+
+    if payload.new_password.is_empty() {
+        return (
+            StatusCode::BAD_REQUEST,
+            Json(serde_json::json!({ "error": "New password is required" })),
+        );
+    }
+
+    let mut users = state.users.write().await;
+    let Some(user) = users.iter_mut().find(|u| u.name == claims.sub) else {
+        return (
+            StatusCode::NOT_FOUND,
+            Json(serde_json::json!({ "error": "User not found" })),
+        );
+    };
+
+    if !user.hash.is_empty() {
+        let current = payload.current_password.as_deref().unwrap_or("");
+        if !hash::verifyHash(current, &user.hash) {
+            return (
+                StatusCode::UNAUTHORIZED,
+                Json(serde_json::json!({ "error": "Current password is incorrect" })),
+            );
+        }
+    }
+
+    let Some(new_hash) = hash::generateHash(&payload.new_password) else {
+        return (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            Json(serde_json::json!({ "error": "Failed to hash password" })),
+        );
+    };
+
+    user.hash = new_hash;
+
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({ "message": "Password changed successfully" })),
     )
 }
 
