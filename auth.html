@@ -35,7 +35,7 @@
 
     .card {
       width: 100%;
-      max-width: 400px;
+      max-width: 420px;
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 14px;
@@ -43,17 +43,9 @@
       box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
     }
 
-    h1 {
-      font-size: 1.4rem;
-      font-weight: 600;
-      margin-bottom: 6px;
-    }
+    h1 { font-size: 1.4rem; font-weight: 600; margin-bottom: 6px; }
 
-    .subtitle {
-      font-size: 0.875rem;
-      color: var(--muted);
-      margin-bottom: 22px;
-    }
+    .subtitle { font-size: 0.875rem; color: var(--muted); margin-bottom: 20px; }
 
     .tabs {
       display: grid;
@@ -61,7 +53,7 @@
       background: var(--bg);
       padding: 4px;
       border-radius: 10px;
-      margin-bottom: 20px;
+      margin-bottom: 18px;
     }
 
     .tab {
@@ -82,9 +74,7 @@
       box-shadow: 0 1px 3px rgba(0, 0, 0, 0.3);
     }
 
-    .field {
-      margin-bottom: 14px;
-    }
+    .field { margin-bottom: 14px; }
 
     label {
       display: block;
@@ -105,9 +95,7 @@
       transition: border-color 0.15s;
     }
 
-    input:focus {
-      border-color: var(--primary);
-    }
+    input:focus { border-color: var(--primary); }
 
     .btn {
       width: 100%;
@@ -118,14 +106,10 @@
       font-weight: 600;
       cursor: pointer;
       transition: background 0.15s, opacity 0.15s;
-      margin-top: 6px;
+      margin-top: 8px;
     }
 
-    .btn-primary {
-      background: var(--primary);
-      color: #fff;
-    }
-
+    .btn-primary { background: var(--primary); color: #fff; }
     .btn-primary:hover { background: var(--primary-hover); }
 
     .btn-secondary {
@@ -133,19 +117,43 @@
       color: var(--text);
       border: 1px solid var(--border);
     }
-
     .btn-secondary:hover { border-color: var(--muted); }
 
-    .btn-danger {
-      background: var(--danger);
-      color: #fff;
-    }
-
+    .btn-danger { background: var(--danger); color: #fff; }
     .btn-danger:hover { background: var(--danger-hover); }
 
-    .btn:disabled {
-      opacity: 0.6;
-      cursor: not-allowed;
+    .btn:disabled { opacity: 0.6; cursor: not-allowed; }
+
+    .link-row {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 12px;
+      font-size: 0.82rem;
+    }
+
+    .link-btn {
+      background: none;
+      border: none;
+      color: var(--primary);
+      cursor: pointer;
+      font-size: 0.82rem;
+      padding: 0;
+    }
+    .link-btn:hover { text-decoration: underline; }
+
+    .divider {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      margin: 16px 0 8px;
+      color: var(--muted);
+      font-size: 0.78rem;
+    }
+    .divider::before, .divider::after {
+      content: "";
+      flex: 1;
+      height: 1px;
+      background: var(--border);
     }
 
     .alert {
@@ -157,17 +165,8 @@
       word-break: break-word;
     }
 
-    .alert.success {
-      display: block;
-      background: var(--success-bg);
-      color: var(--success-text);
-    }
-
-    .alert.error {
-      display: block;
-      background: var(--error-bg);
-      color: var(--error-text);
-    }
+    .alert.success { display: block; background: var(--success-bg); color: var(--success-text); }
+    .alert.error { display: block; background: var(--error-bg); color: var(--error-text); }
 
     .profile-box {
       background: var(--bg);
@@ -177,10 +176,23 @@
       margin-bottom: 16px;
     }
 
-    .profile-name {
-      font-size: 1.1rem;
+    .profile-header {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 8px;
+    }
+
+    .profile-name { font-size: 1.1rem; font-weight: 600; }
+
+    .role-badge {
+      font-size: 0.75rem;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: rgba(59, 130, 246, 0.2);
+      color: #60a5fa;
+      text-transform: uppercase;
       font-weight: 600;
-      margin-bottom: 6px;
     }
 
     .token-preview {
@@ -204,10 +216,15 @@
         <button class="tab" id="registerTab" onclick="setMode('register')">Register</button>
       </div>
 
-      <form id="authForm" onsubmit="handleSubmit(event)">
+      <form id="authForm" onsubmit="handleAuthSubmit(event)">
         <div class="field">
-          <label for="name">Username</label>
-          <input id="name" type="text" placeholder="Enter username" required autocomplete="username" />
+          <label for="name" id="nameLabel">Username or Email</label>
+          <input id="name" type="text" placeholder="Enter username or email" required autocomplete="username" />
+        </div>
+
+        <div class="field hidden" id="emailField">
+          <label for="email">Email</label>
+          <input id="email" type="email" placeholder="you@example.com" autocomplete="email" />
         </div>
 
         <div class="field">
@@ -217,6 +234,53 @@
 
         <button class="btn btn-primary" id="submitBtn" type="submit">Login</button>
       </form>
+
+      <div class="link-row">
+        <button class="link-btn" onclick="showView('forgotView')">Forgot password?</button>
+        <button class="link-btn" onclick="showView('resetView')">Have a reset token?</button>
+      </div>
+
+      <div class="divider">or</div>
+      <button class="btn btn-secondary" onclick="loginWithGoogle()">Continue with Google</button>
+    </div>
+
+    <div id="forgotView" class="hidden">
+      <h1>Forgot Password</h1>
+      <p class="subtitle">Enter your email to receive a password reset link</p>
+
+      <form onsubmit="handleForgotSubmit(event)">
+        <div class="field">
+          <label for="forgotEmail">Email</label>
+          <input id="forgotEmail" type="email" placeholder="you@example.com" required />
+        </div>
+        <button class="btn btn-primary" id="forgotBtn" type="submit">Send Reset Link</button>
+      </form>
+
+      <div class="link-row">
+        <button class="link-btn" onclick="showView('authView')">Back to Login</button>
+        <button class="link-btn" onclick="showView('resetView')">Enter Reset Token</button>
+      </div>
+    </div>
+
+    <div id="resetView" class="hidden">
+      <h1>Reset Password</h1>
+      <p class="subtitle">Enter your reset token and new password</p>
+
+      <form onsubmit="handleResetSubmit(event)">
+        <div class="field">
+          <label for="resetToken">Reset Token</label>
+          <input id="resetToken" type="text" placeholder="Paste reset token" required />
+        </div>
+        <div class="field">
+          <label for="newPassword">New Password</label>
+          <input id="newPassword" type="password" placeholder="Enter new password" required autocomplete="new-password" />
+        </div>
+        <button class="btn btn-primary" id="resetBtn" type="submit">Reset Password</button>
+      </form>
+
+      <div class="link-row">
+        <button class="link-btn" onclick="showView('authView')">Back to Login</button>
+      </div>
     </div>
 
     <div id="dashboardView" class="hidden">
@@ -224,11 +288,15 @@
       <p class="subtitle">Your session is active</p>
 
       <div class="profile-box">
-        <div class="profile-name" id="profileName">—</div>
+        <div class="profile-header">
+          <span class="profile-name" id="profileName">—</span>
+          <span class="role-badge" id="profileRole">user</span>
+        </div>
         <div class="token-preview" id="tokenPreview"></div>
       </div>
 
       <button class="btn btn-secondary" onclick="verifySession()">Verify Session (/auth/me)</button>
+      <button class="btn btn-secondary" onclick="testAdmin()">Test Admin Route (/admin/hello)</button>
       <button class="btn btn-danger" onclick="logout()">Logout</button>
     </div>
 
@@ -239,10 +307,8 @@
     const API = location.protocol === "file:" ? "http://localhost:3456" : "";
     let mode = "login";
 
-    const authView = document.getElementById("authView");
-    const dashboardView = document.getElementById("dashboardView");
+    const views = ["authView", "forgotView", "resetView", "dashboardView"];
     const alertBox = document.getElementById("alert");
-    const submitBtn = document.getElementById("submitBtn");
 
     function showAlert(message, type) {
       alertBox.textContent = message;
@@ -254,44 +320,56 @@
       alertBox.textContent = "";
     }
 
+    function showView(viewId) {
+      clearAlert();
+      views.forEach((id) => document.getElementById(id).classList.toggle("hidden", id !== viewId));
+    }
+
     function setMode(nextMode) {
       mode = nextMode;
       clearAlert();
-      document.getElementById("loginTab").classList.toggle("active", mode === "login");
-      document.getElementById("registerTab").classList.toggle("active", mode === "register");
+      const isRegister = mode === "register";
+      document.getElementById("loginTab").classList.toggle("active", !isRegister);
+      document.getElementById("registerTab").classList.toggle("active", isRegister);
       document.getElementById("authSubtitle").textContent =
-        mode === "login" ? "Sign in to your TaskManager account" : "Create a new TaskManager account";
-      submitBtn.textContent = mode === "login" ? "Login" : "Register";
-      document.getElementById("password").autocomplete =
-        mode === "login" ? "current-password" : "new-password";
+        isRegister ? "Create a new TaskManager account" : "Sign in to your TaskManager account";
+      document.getElementById("nameLabel").textContent = isRegister ? "Username" : "Username or Email";
+      document.getElementById("name").placeholder = isRegister ? "Enter username" : "Enter username or email";
+      document.getElementById("emailField").classList.toggle("hidden", !isRegister);
+      document.getElementById("email").required = isRegister;
+      document.getElementById("submitBtn").textContent = isRegister ? "Register" : "Login";
+      document.getElementById("password").autocomplete = isRegister ? "new-password" : "current-password";
     }
 
-    function showDashboard(username, token) {
-      authView.classList.add("hidden");
-      dashboardView.classList.remove("hidden");
-      document.getElementById("profileName").textContent = username;
+    function showDashboard(name, role, token) {
+      showView("dashboardView");
+      document.getElementById("profileName").textContent = name || "User";
+      document.getElementById("profileRole").textContent = role || "user";
       document.getElementById("tokenPreview").textContent =
         `JWT: ${token.slice(0, 24)}...${token.slice(-12)}`;
     }
 
-    function showAuth() {
-      dashboardView.classList.add("hidden");
-      authView.classList.remove("hidden");
+    function loginWithGoogle() {
+      window.location.href = `${API}/auth/google`;
     }
 
-    async function handleSubmit(event) {
+    async function handleAuthSubmit(event) {
       event.preventDefault();
       clearAlert();
 
       const name = document.getElementById("name").value.trim();
+      const email = document.getElementById("email").value.trim();
       const password = document.getElementById("password").value;
+      const submitBtn = document.getElementById("submitBtn");
+
+      const payload = mode === "register" ? { name, email, password } : { name, password };
 
       submitBtn.disabled = true;
       try {
         const res = await fetch(`${API}/auth/${mode}`, {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ name, password }),
+          body: JSON.stringify(payload),
         });
         const data = await res.json().catch(() => ({}));
 
@@ -301,11 +379,11 @@
         }
 
         if (mode === "register") {
-          showAlert(data.message || "Registered! You can now log in.", "success");
           setMode("login");
+          showAlert(data.message || "Registered! Check your email to verify.", "success");
         } else if (data.token) {
           localStorage.setItem("token", data.token);
-          showDashboard(name, data.token);
+          await verifySession();
           showAlert("Logged in successfully.", "success");
         }
       } catch (err) {
@@ -315,10 +393,63 @@
       }
     }
 
+    async function handleForgotSubmit(event) {
+      event.preventDefault();
+      clearAlert();
+      const email = document.getElementById("forgotEmail").value.trim();
+      const btn = document.getElementById("forgotBtn");
+      btn.disabled = true;
+      try {
+        const res = await fetch(`${API}/auth/forgot-password`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ email }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showAlert(data.error || `Request failed (${res.status})`, "error");
+          return;
+        }
+        showAlert(data.message || "Reset link sent to your email.", "success");
+      } catch (err) {
+        showAlert(`Network error: ${err.message}`, "error");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    async function handleResetSubmit(event) {
+      event.preventDefault();
+      clearAlert();
+      const token = document.getElementById("resetToken").value.trim();
+      const new_password = document.getElementById("newPassword").value;
+      const btn = document.getElementById("resetBtn");
+      btn.disabled = true;
+      try {
+        const res = await fetch(`${API}/auth/reset-password`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token, new_password }),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showAlert(data.error || `Request failed (${res.status})`, "error");
+          return;
+        }
+        showView("authView");
+        setMode("login");
+        showAlert(data.message || "Password reset successfully.", "success");
+      } catch (err) {
+        showAlert(`Network error: ${err.message}`, "error");
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
     async function verifySession() {
       const token = localStorage.getItem("token");
       if (!token) {
-        showAuth();
+        showView("authView");
         return;
       }
 
@@ -330,13 +461,31 @@
 
         if (!res.ok) {
           localStorage.removeItem("token");
-          showAuth();
+          showView("authView");
           showAlert(data.error || "Session expired. Please log in again.", "error");
           return;
         }
 
-        showDashboard(data.name, token);
-        showAlert(`Verified as ${data.name}`, "success");
+        showDashboard(data.name, data.role, token);
+        showAlert(`Verified as ${data.name} (${data.role})`, "success");
+      } catch (err) {
+        showAlert(`Network error: ${err.message}`, "error");
+      }
+    }
+
+    async function testAdmin() {
+      const token = localStorage.getItem("token");
+      if (!token) return;
+      try {
+        const res = await fetch(`${API}/admin/hello`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showAlert(data.error || `Admin check failed (${res.status})`, "error");
+          return;
+        }
+        showAlert(data.message || "Admin access granted!", "success");
       } catch (err) {
         showAlert(`Network error: ${err.message}`, "error");
       }
@@ -345,13 +494,47 @@
     function logout() {
       localStorage.removeItem("token");
       document.getElementById("password").value = "";
-      showAuth();
+      showView("authView");
       showAlert("Logged out.", "success");
     }
 
-    if (localStorage.getItem("token")) {
-      verifySession();
-    }
+    (function init() {
+      const params = new URLSearchParams(window.location.search);
+      const token = params.get("token");
+      const resetToken = params.get("reset_token");
+      const verified = params.get("verified");
+      const error = params.get("error");
+
+      if (token) {
+        localStorage.setItem("token", token);
+        history.replaceState({}, "", window.location.pathname);
+        verifySession();
+        return;
+      }
+
+      if (resetToken) {
+        showView("resetView");
+        document.getElementById("resetToken").value = resetToken;
+        history.replaceState({}, "", window.location.pathname);
+        return;
+      }
+
+      if (verified === "true") {
+        history.replaceState({}, "", window.location.pathname);
+        showAlert("Email verified successfully! You can now log in.", "success");
+        return;
+      }
+
+      if (error) {
+        history.replaceState({}, "", window.location.pathname);
+        showAlert(error, "error");
+        return;
+      }
+
+      if (localStorage.getItem("token")) {
+        verifySession();
+      }
+    })();
   </script>
 </body>
 </html>

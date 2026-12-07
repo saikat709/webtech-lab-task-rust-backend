@@ -13,7 +13,7 @@ use axum::{
     Json, Router,
     http::StatusCode,
     middleware,
-    response::IntoResponse,
+    response::{Html, IntoResponse},
     routing::get,
 };
 use std::sync::Arc;
@@ -30,10 +30,12 @@ async fn fallback_handler() -> impl IntoResponse {
 
 #[tokio::main]
 async fn main() {
+    dotenvy::dotenv().ok();
     let shared_db = Arc::new(RwLock::new(Vec::new()));
 
     let app = Router::new()
         .route("/", get(|| async { "Hello, World!" }))
+        .route("/auth.html", get(|| async { Html(include_str!("../auth.html")) }))
         .nest("/tasks", taskHandler::taskHandler())
         .with_state(shared_db)
         .nest("/auth", authHandler::authHandler())
