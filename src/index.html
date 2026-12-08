@@ -41,7 +41,85 @@
       border-radius: 14px;
       padding: 28px;
       box-shadow: 0 20px 40px rgba(0, 0, 0, 0.35);
+      transition: max-width 0.2s ease;
     }
+
+    body.dashboard-active {
+      display: block;
+      padding: 0;
+      background: var(--bg);
+    }
+
+    .card.wide {
+      max-width: none;
+      width: 100%;
+      min-height: 100vh;
+      background: transparent;
+      border: none;
+      border-radius: 0;
+      box-shadow: none;
+      padding: 0;
+    }
+
+    .topbar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      padding: 16px 32px;
+      background: var(--card);
+      border-bottom: 1px solid var(--border);
+    }
+
+    .dash-main {
+      max-width: 1200px;
+      margin: 0 auto;
+      padding: 28px 32px;
+    }
+
+    .topbar-left { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+    .topbar-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+
+    .btn-sm-removed {}
+
+    .dash-grid {
+      display: grid;
+      grid-template-columns: 340px 1fr;
+      gap: 24px;
+      align-items: start;
+    }
+
+    @media (max-width: 768px) {
+      .dash-grid { grid-template-columns: 1fr; }
+      .topbar, .dash-main { padding: 16px 20px; }
+    }
+
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 20px;
+    }
+
+    .panel h2 { font-size: 1rem; margin-bottom: 14px; color: var(--text); }
+
+    .task-list { display: flex; flex-direction: column; gap: 10px; }
+
+    .task-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 14px;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+    }
+
+    .task-title { font-weight: 600; font-size: 0.95rem; }
+    .task-desc { font-size: 0.82rem; color: var(--muted); margin-top: 2px; }
+    .empty-state { font-size: 0.85rem; color: var(--muted); padding: 12px 0; }
 
     h1 { font-size: 1.4rem; font-weight: 600; margin-bottom: 6px; }
 
@@ -107,6 +185,16 @@
       cursor: pointer;
       transition: background 0.15s, opacity 0.15s;
       margin-top: 8px;
+    }
+
+    .btn-sm {
+      width: auto;
+      padding: 7px 14px;
+      font-size: 0.82rem;
+      margin-top: 0;
+      display: inline-flex;
+      align-items: center;
+      white-space: nowrap;
     }
 
     .btn-primary { background: var(--primary); color: #fff; }
@@ -202,11 +290,22 @@
       word-break: break-all;
     }
 
+    body.dashboard-active .alert {
+      position: fixed;
+      bottom: 20px;
+      right: 24px;
+      margin-top: 0;
+      max-width: 380px;
+      z-index: 50;
+      border: 1px solid var(--border);
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.4);
+    }
+
     .hidden { display: none; }
   </style>
 </head>
 <body>
-  <div class="card">
+  <div class="card" id="mainCard">
     <div id="authView">
       <h1>Welcome</h1>
       <p class="subtitle" id="authSubtitle">Sign in to your TaskManager account</p>
@@ -219,17 +318,17 @@
       <form id="authForm" onsubmit="handleAuthSubmit(event)">
         <div class="field">
           <label for="name" id="nameLabel">Username or Email</label>
-          <input id="name" type="text" placeholder="Enter username or email" required autocomplete="username" />
+          <input id="name" type="text" placeholder="user@example.com" value="user@example.com" required autocomplete="username" />
         </div>
 
         <div class="field hidden" id="emailField">
           <label for="email">Email</label>
-          <input id="email" type="email" placeholder="you@example.com" autocomplete="email" />
+          <input id="email" type="email" placeholder="alice@example.com" value="alice@example.com" autocomplete="email" />
         </div>
 
         <div class="field">
           <label for="password">Password</label>
-          <input id="password" type="password" placeholder="Enter password" required autocomplete="current-password" />
+          <input id="password" type="password" placeholder="user123" value="user123" required autocomplete="current-password" />
         </div>
 
         <button class="btn btn-primary" id="submitBtn" type="submit">Login</button>
@@ -240,7 +339,7 @@
       </div>
 
       <div class="divider">or</div>
-      <button class="btn btn-secondary" onclick="loginWithGoogle()">Continue with Google</button>
+      <button class="btn btn-secondary" onclick="loginWithOAuth()">Login with OAuth 2.0</button>
     </div>
 
     <div id="forgotView" class="hidden">
@@ -250,7 +349,7 @@
       <form onsubmit="handleForgotSubmit(event)">
         <div class="field">
           <label for="forgotEmail">Email</label>
-          <input id="forgotEmail" type="email" placeholder="you@example.com" required />
+          <input id="forgotEmail" type="email" placeholder="user@example.com" value="user@example.com" required />
         </div>
         <button class="btn btn-primary" id="forgotBtn" type="submit">Send Reset Link</button>
       </form>
@@ -267,7 +366,7 @@
       <form onsubmit="handleResetSubmit(event)">
         <div class="field">
           <label for="newPassword">New Password</label>
-          <input id="newPassword" type="password" placeholder="Enter new password" required autocomplete="new-password" />
+          <input id="newPassword" type="password" placeholder="newpass123" value="newpass123" required autocomplete="new-password" />
         </div>
         <button class="btn btn-primary" id="resetBtn" type="submit">Reset Password</button>
       </form>
@@ -278,41 +377,72 @@
     </div>
 
     <div id="dashboardView" class="hidden">
-      <h1>Signed In</h1>
-      <p class="subtitle">Your session is active</p>
-
-      <div class="profile-box">
-        <div class="profile-header">
-          <span class="profile-name" id="profileName">—</span>
+      <div class="topbar">
+        <div class="topbar-left">
+          <h1 style="margin:0;">TaskManager</h1>
+          <span class="role-badge" id="profileName">—</span>
           <span class="role-badge" id="profileRole">user</span>
+          <span class="token-preview" id="tokenPreview" style="margin:0;"></span>
         </div>
-        <div class="token-preview" id="tokenPreview"></div>
+        <div class="topbar-actions">
+          <button class="btn btn-secondary btn-sm" onclick="verifySession()">Verify</button>
+          <button class="btn btn-secondary btn-sm" id="refreshOAuthBtn" onclick="refreshOAuthToken()">Refresh Token</button>
+          <button class="btn btn-secondary btn-sm" onclick="testAdmin()">Admin</button>
+          <button class="btn btn-secondary btn-sm" onclick="toggleChangePassword()">Password</button>
+          <button class="btn btn-danger btn-sm" onclick="logout()">Logout</button>
+        </div>
       </div>
 
-      <button class="btn btn-secondary" onclick="verifySession()">Verify Session (/auth/me)</button>
-      <button class="btn btn-secondary" onclick="testAdmin()">Test Admin Route (/admin/hello)</button>
-      <button class="btn btn-secondary" onclick="toggleChangePassword()">Change Password</button>
+      <div class="dash-main">
+        <form id="changePasswordForm" class="panel hidden" style="margin-bottom: 20px;" onsubmit="handleChangePasswordSubmit(event)">
+          <h2>Change Password</h2>
+          <div class="field">
+            <label for="currentPassword">Current Password</label>
+            <input id="currentPassword" type="password" placeholder="user123" value="user123" autocomplete="current-password" />
+          </div>
+          <div class="field">
+            <label for="changeNewPassword">New Password</label>
+            <input id="changeNewPassword" type="password" placeholder="newpass123" value="newpass123" required autocomplete="new-password" />
+          </div>
+          <button class="btn btn-primary btn-sm" id="changePwBtn" type="submit">Update Password</button>
+        </form>
 
-      <form id="changePasswordForm" class="hidden" style="margin-top: 14px;" onsubmit="handleChangePasswordSubmit(event)">
-        <div class="field">
-          <label for="currentPassword">Current Password (leave blank if Google login)</label>
-          <input id="currentPassword" type="password" placeholder="Current password" autocomplete="current-password" />
-        </div>
-        <div class="field">
-          <label for="changeNewPassword">New Password</label>
-          <input id="changeNewPassword" type="password" placeholder="New password" required autocomplete="new-password" />
-        </div>
-        <button class="btn btn-primary" id="changePwBtn" type="submit">Update Password</button>
-      </form>
+        <div class="dash-grid">
+          <div class="panel">
+            <h2>New Task</h2>
+            <form onsubmit="handleCreateTask(event)">
+              <div class="field">
+                <label for="taskTitle">Title</label>
+                <input id="taskTitle" type="text" placeholder="Finish OAuth lab" value="Finish OAuth lab" required />
+              </div>
+              <div class="field">
+                <label for="taskDesc">Description</label>
+                <input id="taskDesc" type="text" placeholder="Test oxide-auth login and refresh" value="Test oxide-auth login and refresh" required />
+              </div>
+              <button class="btn btn-primary" type="submit">Add Task</button>
+            </form>
+          </div>
 
-      <button class="btn btn-danger" onclick="logout()">Logout</button>
+          <div class="panel">
+            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:12px;">
+              <h2 style="margin:0;">Tasks</h2>
+              <button class="btn btn-secondary btn-sm" onclick="loadTasks()">Reload</button>
+            </div>
+            <div id="taskList" class="task-list">
+              <div class="empty-state">No tasks yet.</div>
+            </div>
+          </div>
+        </div>
+      </div>
     </div>
 
     <div id="alert" class="alert"></div>
   </div>
 
   <script>
-    const API = location.protocol === "file:" ? "http://localhost:3456" : "";
+    const API = location.protocol === "file:" ? "http://localhost:3000" : "";
+    const OAUTH_CLIENT_ID = "taskmanager-web";
+    const OAUTH_REDIRECT_URI = `${window.location.origin}/`;
     let mode = "login";
     let pendingResetToken = "";
 
@@ -331,7 +461,10 @@
 
     function showView(viewId) {
       clearAlert();
+      const isDash = viewId === "dashboardView";
       views.forEach((id) => document.getElementById(id).classList.toggle("hidden", id !== viewId));
+      document.body.classList.toggle("dashboard-active", isDash);
+      document.getElementById("mainCard").classList.toggle("wide", isDash);
     }
 
     function setMode(nextMode) {
@@ -343,23 +476,169 @@
       document.getElementById("authSubtitle").textContent =
         isRegister ? "Create a new TaskManager account" : "Sign in to your TaskManager account";
       document.getElementById("nameLabel").textContent = isRegister ? "Username" : "Username or Email";
-      document.getElementById("name").placeholder = isRegister ? "Enter username" : "Enter username or email";
+      document.getElementById("name").placeholder = isRegister ? "alice" : "user@example.com";
+      document.getElementById("name").value = isRegister ? "alice" : "user@example.com";
       document.getElementById("emailField").classList.toggle("hidden", !isRegister);
       document.getElementById("email").required = isRegister;
       document.getElementById("submitBtn").textContent = isRegister ? "Register" : "Login";
       document.getElementById("password").autocomplete = isRegister ? "new-password" : "current-password";
+      document.getElementById("password").placeholder = isRegister ? "pass1234" : "user123";
+      document.getElementById("password").value = isRegister ? "pass1234" : "user123";
     }
 
     function showDashboard(name, role, token) {
       showView("dashboardView");
+      const authMode = localStorage.getItem("auth_mode") || "jwt";
+      const isOAuth = authMode === "oauth";
       document.getElementById("profileName").textContent = name || "User";
       document.getElementById("profileRole").textContent = role || "user";
       document.getElementById("tokenPreview").textContent =
-        `JWT: ${token.slice(0, 24)}...${token.slice(-12)}`;
+        `${isOAuth ? "OAuth 2.0" : "JWT"}: ${token.slice(0, 14)}...${token.slice(-6)}`;
+      document.getElementById("refreshOAuthBtn").classList.toggle("hidden", !isOAuth);
+      loadTasks();
     }
 
-    function loginWithGoogle() {
-      window.location.href = `${API}/auth/google`;
+    function escapeHtml(str) {
+      return String(str)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;");
+    }
+
+    async function loadTasks() {
+      const list = document.getElementById("taskList");
+      try {
+        const res = await fetch(`${API}/tasks`);
+        const tasks = await res.json().catch(() => []);
+        if (!Array.isArray(tasks) || tasks.length === 0) {
+          list.innerHTML = '<div class="empty-state">No tasks yet. Add one on the left.</div>';
+          return;
+        }
+        list.innerHTML = tasks
+          .map(
+            (t) => `
+            <div class="task-item">
+              <div>
+                <div class="task-title">#${t.id} ${escapeHtml(t.title)}</div>
+                <div class="task-desc">${escapeHtml(t.description)}</div>
+              </div>
+              <button class="btn btn-danger btn-sm" onclick="deleteTask(${t.id})">Delete</button>
+            </div>`
+          )
+          .join("");
+      } catch (err) {
+        list.innerHTML = `<div class="empty-state">Failed to load tasks: ${escapeHtml(err.message)}</div>`;
+      }
+    }
+
+    async function handleCreateTask(event) {
+      event.preventDefault();
+      const title = document.getElementById("taskTitle").value.trim();
+      const description = document.getElementById("taskDesc").value.trim();
+      if (!title) return;
+      try {
+        const res = await fetch(`${API}/tasks`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ title, description }),
+        });
+        if (!res.ok) {
+          showAlert("Failed to create task.", "error");
+          return;
+        }
+        await loadTasks();
+        showAlert("Task added.", "success");
+      } catch (err) {
+        showAlert(`Network error: ${err.message}`, "error");
+      }
+    }
+
+    async function deleteTask(id) {
+      try {
+        const res = await fetch(`${API}/tasks/${id}`, { method: "DELETE" });
+        if (!res.ok) {
+          showAlert("Failed to delete task.", "error");
+          return;
+        }
+        await loadTasks();
+      } catch (err) {
+        showAlert(`Network error: ${err.message}`, "error");
+      }
+    }
+
+    function loginWithOAuth() {
+      const state = Math.random().toString(36).slice(2) + Date.now().toString(36);
+      sessionStorage.setItem("oauth_state", state);
+      const params = new URLSearchParams({
+        response_type: "code",
+        client_id: OAUTH_CLIENT_ID,
+        redirect_uri: OAUTH_REDIRECT_URI,
+        scope: "tasks",
+        state,
+      });
+      window.location.href = `${API}/oauth/authorize?${params.toString()}`;
+    }
+
+    async function exchangeOAuthCode(code) {
+      const body = new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: OAUTH_REDIRECT_URI,
+        client_id: OAUTH_CLIENT_ID,
+      });
+      const res = await fetch(`${API}/oauth/token`, {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: body.toString(),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.access_token) {
+        showAlert(data.error_description || data.error || "OAuth token exchange failed", "error");
+        return;
+      }
+      localStorage.setItem("token", data.access_token);
+      if (data.refresh_token) {
+        localStorage.setItem("refresh_token", data.refresh_token);
+      }
+      localStorage.setItem("auth_mode", "oauth");
+      await verifySession();
+      showAlert("Logged in via OAuth 2.0 (oxide-auth).", "success");
+    }
+
+    async function refreshOAuthToken() {
+      const refreshToken = localStorage.getItem("refresh_token");
+      if (!refreshToken) {
+        showAlert("No refresh token available.", "error");
+        return false;
+      }
+      try {
+        const body = new URLSearchParams({
+          grant_type: "refresh_token",
+          refresh_token: refreshToken,
+          client_id: OAUTH_CLIENT_ID,
+        });
+        const res = await fetch(`${API}/oauth/token`, {
+          method: "POST",
+          headers: { "Content-Type": "application/x-www-form-urlencoded" },
+          body: body.toString(),
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok || !data.access_token) {
+          showAlert(data.error_description || data.error || "Failed to refresh token", "error");
+          return false;
+        }
+        localStorage.setItem("token", data.access_token);
+        if (data.refresh_token) {
+          localStorage.setItem("refresh_token", data.refresh_token);
+        }
+        localStorage.setItem("auth_mode", "oauth");
+        await verifySession();
+        showAlert("OAuth access token refreshed.", "success");
+        return true;
+      } catch (err) {
+        showAlert(`Network error: ${err.message}`, "error");
+        return false;
+      }
     }
 
     async function handleAuthSubmit(event) {
@@ -392,8 +671,10 @@
           showAlert(data.message || "Registered! Check your email to verify.", "success");
         } else if (data.token) {
           localStorage.setItem("token", data.token);
+          localStorage.removeItem("refresh_token");
+          localStorage.setItem("auth_mode", "jwt");
           await verifySession();
-          showAlert("Logged in successfully.", "success");
+          showAlert("Logged in with JWT.", "success");
         }
       } catch (err) {
         showAlert(`Network error: ${err.message}`, "error");
@@ -512,7 +793,13 @@
         const data = await res.json().catch(() => ({}));
 
         if (!res.ok) {
+          if (res.status === 401 && localStorage.getItem("auth_mode") === "oauth") {
+            const refreshed = await refreshOAuthToken();
+            if (refreshed) return;
+          }
           localStorage.removeItem("token");
+          localStorage.removeItem("refresh_token");
+          localStorage.removeItem("auth_mode");
           showView("authView");
           showAlert(data.error || "Session expired. Please log in again.", "error");
           return;
@@ -545,22 +832,29 @@
 
     function logout() {
       localStorage.removeItem("token");
-      document.getElementById("password").value = "";
+      localStorage.removeItem("refresh_token");
+      localStorage.removeItem("auth_mode");
       showView("authView");
       showAlert("Logged out.", "success");
     }
 
     (function init() {
       const params = new URLSearchParams(window.location.search);
-      const token = params.get("token");
+      const code = params.get("code");
+      const state = params.get("state");
       const resetToken = params.get("reset_token");
       const verified = params.get("verified");
       const error = params.get("error");
 
-      if (token) {
-        localStorage.setItem("token", token);
+      if (code) {
+        const expectedState = sessionStorage.getItem("oauth_state");
+        sessionStorage.removeItem("oauth_state");
         history.replaceState({}, "", window.location.pathname);
-        verifySession();
+        if (expectedState && state !== expectedState) {
+          showAlert("Invalid OAuth state parameter.", "error");
+          return;
+        }
+        exchangeOAuthCode(code);
         return;
       }
 

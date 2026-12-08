@@ -1,21 +1,20 @@
+use crate::DbState;
+use crate::handlers::oauthHandler::OAuthServerState;
+use crate::middlewares::auth::resolve_bearer_claims;
 use crate::models::user::{
     ChangePasswordPayload, ForgotPasswordPayload, LoginPayload, RegisterPayload,
     ResetPasswordPayload, User,
 };
 use crate::utils::{email, hash, jwtUtils};
-use axum::extract::{Json, Query, State};
+use axum::extract::{Extension, Json, Query, State};
 use axum::http::{HeaderMap, StatusCode};
 use axum::response::{IntoResponse, Redirect};
 use axum::{Router, routing::{get, post}};
-use oauth_axum::OAuthClient;
-use oauth_axum::providers::google::GoogleProvider;
 use serde::Deserialize;
 use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::RwLock;
-
-pub type UserDb = Arc<RwLock<Vec<User>>>;
 
 #[derive(Clone)]
 pub struct TokenRecord {
@@ -25,8 +24,7 @@ pub struct TokenRecord {
 
 #[derive(Clone)]
 pub struct AuthState {
-    pub users: UserDb,
-    pub oauth_states: Arc<RwLock<HashMap<String, String>>>,
+    pub db: DbState,
     pub verification_tokens: Arc<RwLock<HashMap<String, TokenRecord>>>,
     pub reset_tokens: Arc<RwLock<HashMap<String, TokenRecord>>>,
 }
@@ -34,19 +32,6 @@ pub struct AuthState {
 #[derive(Deserialize)]
 pub struct VerifyEmailQuery {
     pub token: String,
-}
-
-#[derive(Deserialize)]
-pub struct GoogleCallbackQuery {
-    pub code: String,
-    pub state: String,
-}
-
-#[derive(Deserialize)]
-struct GoogleUserInfo {
-    email: String,
-    name: Option<String>,
-    email_verified: Option<bool>,
 }
 
 fn now_secs() -> u64 {
@@ -68,7 +53,7 @@ fn wants_json(headers: &HeaderMap) -> bool {
         .unwrap_or(false)
 }
 
-fn seed_users() -> Vec<User> {
+pub fn seed_users() -> Vec<User> {
     let user_hash = hash::generateHash("user123").unwrap_or_default();
     let admin_hash = hash::generateHash("admin123").unwrap_or_default();
 
@@ -90,10 +75,9 @@ fn seed_users() -> Vec<User> {
     ]
 }
 
-pub fn authHandler() -> Router {
+pub fn authHandler(db: DbState) -> Router {
     let state = AuthState {
-        users: Arc::new(RwLock::new(seed_users())),
-        oauth_states: Arc::new(RwLock::new(HashMap::new())),
+        db,
         verification_tokens: Arc::new(RwLock::new(HashMap::new())),
         reset_tokens: Arc::new(RwLock::new(HashMap::new())),
     };
@@ -106,8 +90,6 @@ pub fn authHandler() -> Router {
         .route("/forgot-password", post(forgotPassword))
         .route("/reset-password", post(resetPassword))
         .route("/change-password", post(changePassword))
-        .route("/google", get(googleLogin))
-        .route("/google/callback", get(googleCallback))
         .with_state(state)
 }
 
@@ -125,7 +107,8 @@ async fn registerUser(
         );
     }
 
-    let mut users = state.users.write().await;
+    let mut db = state.db.write().await;
+    let users = &mut db.users;
     if users.iter().any(|u| u.name == name || u.email == user_email) {
         return (
             StatusCode::CONFLICT,
@@ -155,7 +138,7 @@ async fn registerUser(
         role,
         verified: false,
     });
-    drop(users);
+    drop(db);
 
     let token = email::generate_token();
     state.verification_tokens.write().await.insert(
@@ -225,7 +208,8 @@ async fn verifyEmail(
             .into_response();
     }
 
-    let mut users = state.users.write().await;
+    let mut db = state.db.write().await;
+    let users = &mut db.users;
     let Some(user) = users.iter_mut().find(|u| u.email == record.email) else {
         if wants_json(&headers) {
             return (
@@ -255,7 +239,8 @@ async fn loginUser(
     Json(payload): Json<LoginPayload>,
 ) -> impl IntoResponse {
     let identifier = payload.name.trim();
-    let users = state.users.read().await;
+    let db = state.db.read().await;
+    let users = &db.users;
     let Some(user) = users
         .iter()
         .find(|u| u.name == identifier || u.email.eq_ignore_ascii_case(identifier))
@@ -290,13 +275,14 @@ async fn loginUser(
     (StatusCode::OK, Json(serde_json::json!({ "token": token })))
 }
 
-async fn currentUser(headers: HeaderMap) -> impl IntoResponse {
-    let token = headers
-        .get("Authorization")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "));
-
-    let Some(claims) = token.and_then(jwtUtils::decodeJwt) else {
+async fn currentUser(
+    State(state): State<AuthState>,
+    Extension(oauth): Extension<OAuthServerState>,
+    headers: HeaderMap,
+) -> impl IntoResponse {
+    let Some(claims) =
+        resolve_bearer_claims(&headers, Some(&oauth), Some(&state.db)).await
+    else {
         return (
             StatusCode::UNAUTHORIZED,
             Json(serde_json::json!({ "error": "Unauthorized" })),
@@ -321,9 +307,10 @@ async fn forgotPassword(
         );
     }
 
-    let users = state.users.read().await;
+    let db = state.db.read().await;
+    let users = &db.users;
     let exists = users.iter().any(|u| u.email == user_email);
-    drop(users);
+    drop(db);
 
     if !exists {
         return (
@@ -394,7 +381,8 @@ async fn resetPassword(
         );
     };
 
-    let mut users = state.users.write().await;
+    let mut db = state.db.write().await;
+    let users = &mut db.users;
     let Some(user) = users.iter_mut().find(|u| u.email == record.email) else {
         return (
             StatusCode::NOT_FOUND,
@@ -412,15 +400,13 @@ async fn resetPassword(
 
 async fn changePassword(
     State(state): State<AuthState>,
+    Extension(oauth): Extension<OAuthServerState>,
     headers: HeaderMap,
     Json(payload): Json<ChangePasswordPayload>,
 ) -> impl IntoResponse {
-    let token = headers
-        .get("Authorization")
-        .and_then(|v| v.to_str().ok())
-        .and_then(|v| v.strip_prefix("Bearer "));
-
-    let Some(claims) = token.and_then(jwtUtils::decodeJwt) else {
+    let Some(claims) =
+        resolve_bearer_claims(&headers, Some(&oauth), Some(&state.db)).await
+    else {
         return (
             StatusCode::UNAUTHORIZED,
             Json(serde_json::json!({ "error": "Unauthorized" })),
@@ -434,7 +420,8 @@ async fn changePassword(
         );
     }
 
-    let mut users = state.users.write().await;
+    let mut db = state.db.write().await;
+    let users = &mut db.users;
     let Some(user) = users.iter_mut().find(|u| u.name == claims.sub) else {
         return (
             StatusCode::NOT_FOUND,
@@ -465,129 +452,4 @@ async fn changePassword(
         StatusCode::OK,
         Json(serde_json::json!({ "message": "Password changed successfully" })),
     )
-}
-
-fn google_provider() -> Result<oauth_axum::CustomProvider, String> {
-    let client_id = std::env::var("GOOGLE_CLIENT_ID")
-        .map_err(|_| "GOOGLE_CLIENT_ID is not set".to_string())?;
-    let client_secret = std::env::var("GOOGLE_CLIENT_SECRET")
-        .map_err(|_| "GOOGLE_CLIENT_SECRET is not set".to_string())?;
-    let redirect_url = std::env::var("GOOGLE_REDIRECT_URL")
-        .unwrap_or_else(|_| format!("{}/auth/google/callback", base_url()));
-
-    if client_id.trim().is_empty() || client_secret.trim().is_empty() {
-        return Err("GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET must not be empty".to_string());
-    }
-
-    Ok(GoogleProvider::new(client_id, client_secret, redirect_url))
-}
-
-async fn googleLogin(State(state): State<AuthState>) -> impl IntoResponse {
-    let provider = match google_provider() {
-        Ok(p) => p,
-        Err(err) => {
-            eprintln!("Google OAuth config error: {err}");
-            return Redirect::temporary("/?error=Google+OAuth+is+not+configured")
-                .into_response();
-        }
-    };
-
-    let oauth_states = state.oauth_states.clone();
-    let result = provider
-        .generate_url(
-            vec![
-                "openid".to_string(),
-                "email".to_string(),
-                "profile".to_string(),
-            ],
-            |state_entry| async move {
-                oauth_states
-                    .write()
-                    .await
-                    .insert(state_entry.state, state_entry.verifier);
-            },
-        )
-        .await;
-
-    let Some(url) = result.ok().and_then(|c| c.state).and_then(|s| s.url_generated) else {
-        return Redirect::temporary("/?error=Failed+to+start+Google+login")
-            .into_response();
-    };
-
-    Redirect::temporary(&url).into_response()
-}
-
-async fn googleCallback(
-    State(state): State<AuthState>,
-    Query(query): Query<GoogleCallbackQuery>,
-) -> impl IntoResponse {
-    let provider = match google_provider() {
-        Ok(p) => p,
-        Err(_) => {
-            return Redirect::temporary("/?error=Google+OAuth+is+not+configured")
-                .into_response();
-        }
-    };
-
-    let Some(verifier) = state.oauth_states.write().await.remove(&query.state) else {
-        return Redirect::temporary("/?error=Invalid+OAuth+state").into_response();
-    };
-
-    let Ok(access_token) = provider.generate_token(query.code, verifier).await else {
-        return Redirect::temporary("/?error=Failed+to+exchange+Google+auth+code")
-            .into_response();
-    };
-
-    let client = reqwest::Client::new();
-    let Ok(resp) = client
-        .get("https://www.googleapis.com/oauth2/v3/userinfo")
-        .bearer_auth(&access_token)
-        .send()
-        .await
-    else {
-        return Redirect::temporary("/?error=Failed+to+fetch+Google+profile")
-            .into_response();
-    };
-
-    let Ok(info) = resp.json::<GoogleUserInfo>().await else {
-        return Redirect::temporary("/?error=Invalid+Google+profile+response")
-            .into_response();
-    };
-
-    if info.email_verified == Some(false) {
-        return Redirect::temporary("/?error=Google+email+is+not+verified")
-            .into_response();
-    }
-
-    let google_email = info.email.trim().to_lowercase();
-    let display_name = info
-        .name
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-        .unwrap_or(&google_email)
-        .to_string();
-
-    let mut users = state.users.write().await;
-    let (user_name, user_role) = if let Some(existing) = users.iter_mut().find(|u| u.email == google_email) {
-        existing.verified = true;
-        (existing.name.clone(), existing.role.clone())
-    } else {
-        let role = "user".to_string();
-        users.push(User {
-            name: display_name.clone(),
-            email: google_email,
-            hash: String::new(),
-            role: role.clone(),
-            verified: true,
-        });
-        (display_name, role)
-    };
-    drop(users);
-
-    let Some(jwt) = jwtUtils::encodeJwt(&user_name, &user_role) else {
-        return Redirect::temporary("/?error=Failed+to+generate+JWT").into_response();
-    };
-
-    Redirect::temporary(&format!("/?token={jwt}")).into_response()
 }
