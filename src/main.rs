@@ -53,8 +53,7 @@ async fn main() {
             get(|| async { (StatusCode::OK, Json(serde_json::json!({ "status": "ok" }))) }),
         )
         .nest("/tasks", taskHandler::taskHandler())
-        .with_state(shared_db.clone())
-        .nest("/auth", authHandler::authHandler(shared_db.clone()))
+        .nest("/auth", authHandler::authHandler())
         .nest("/oauth", oauthHandler::oauthHandler())
         .nest("/admin", adminHandler::adminHandler())
         .fallback(fallback_handler)

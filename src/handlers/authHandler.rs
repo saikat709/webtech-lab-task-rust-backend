@@ -24,7 +24,6 @@ pub struct TokenRecord {
 
 #[derive(Clone)]
 pub struct AuthState {
-    pub db: DbState,
     pub verification_tokens: Arc<RwLock<HashMap<String, TokenRecord>>>,
     pub reset_tokens: Arc<RwLock<HashMap<String, TokenRecord>>>,
 }
@@ -88,9 +87,8 @@ pub fn seed_users() -> Vec<User> {
     ]
 }
 
-pub fn authHandler(db: DbState) -> Router {
+pub fn authHandler() -> Router {
     let state = AuthState {
-        db,
         verification_tokens: Arc::new(RwLock::new(HashMap::new())),
         reset_tokens: Arc::new(RwLock::new(HashMap::new())),
     };
@@ -109,6 +107,7 @@ pub fn authHandler(db: DbState) -> Router {
 
 async fn registerUser(
     State(state): State<AuthState>,
+    Extension(db): Extension<DbState>,
     headers: HeaderMap,
     Json(payload): Json<RegisterPayload>,
 ) -> impl IntoResponse {
@@ -122,8 +121,8 @@ async fn registerUser(
         );
     }
 
-    let mut db = state.db.write().await;
-    let users = &mut db.users;
+    let mut db_guard = db.write().await;
+    let users = &mut db_guard.users;
     if users.iter().any(|u| u.name == name || u.email == user_email) {
         return (
             StatusCode::CONFLICT,
@@ -153,7 +152,7 @@ async fn registerUser(
         role,
         verified: false,
     });
-    drop(db);
+    drop(db_guard);
 
     let token = email::generate_token();
     state.verification_tokens.write().await.insert(
@@ -198,6 +197,7 @@ async fn registerUser(
 
 async fn verifyEmail(
     State(state): State<AuthState>,
+    Extension(db): Extension<DbState>,
     headers: HeaderMap,
     Query(query): Query<VerifyEmailQuery>,
 ) -> impl IntoResponse {
@@ -227,8 +227,8 @@ async fn verifyEmail(
             .into_response();
     }
 
-    let mut db = state.db.write().await;
-    let users = &mut db.users;
+    let mut db_guard = db.write().await;
+    let users = &mut db_guard.users;
     let Some(user) = users.iter_mut().find(|u| u.email == record.email) else {
         if wants_json(&headers) {
             return (
@@ -254,12 +254,12 @@ async fn verifyEmail(
 }
 
 async fn loginUser(
-    State(state): State<AuthState>,
+    Extension(db): Extension<DbState>,
     Json(payload): Json<LoginPayload>,
 ) -> impl IntoResponse {
     let identifier = payload.name.trim();
-    let db = state.db.read().await;
-    let users = &db.users;
+    let db_guard = db.read().await;
+    let users = &db_guard.users;
     let Some(user) = users
         .iter()
         .find(|u| u.name == identifier || u.email.eq_ignore_ascii_case(identifier))
@@ -295,7 +295,7 @@ async fn loginUser(
 }
 
 async fn logoutUser(
-    State(state): State<AuthState>,
+    Extension(db): Extension<DbState>,
     Extension(oauth): Extension<OAuthServerState>,
     headers: HeaderMap,
     payload: Option<Json<LogoutPayload>>,
@@ -304,7 +304,7 @@ async fn logoutUser(
     let refresh_token = payload.and_then(|Json(p)| p.refresh_token);
 
     if let Some(ref tok) = access_token {
-        state.db.write().await.revoked_tokens.insert(tok.clone());
+        db.write().await.revoked_tokens.insert(tok.clone());
     }
 
     oauthHandler::revoke_oauth_tokens(
@@ -321,12 +321,12 @@ async fn logoutUser(
 }
 
 async fn currentUser(
-    State(state): State<AuthState>,
+    Extension(db): Extension<DbState>,
     Extension(oauth): Extension<OAuthServerState>,
     headers: HeaderMap,
 ) -> impl IntoResponse {
     let Some(claims) =
-        resolve_bearer_claims(&headers, Some(&oauth), Some(&state.db)).await
+        resolve_bearer_claims(&headers, Some(&oauth), Some(&db)).await
     else {
         return (
             StatusCode::UNAUTHORIZED,
@@ -342,6 +342,7 @@ async fn currentUser(
 
 async fn forgotPassword(
     State(state): State<AuthState>,
+    Extension(db): Extension<DbState>,
     headers: HeaderMap,
     Json(payload): Json<ForgotPasswordPayload>,
 ) -> impl IntoResponse {
@@ -353,10 +354,10 @@ async fn forgotPassword(
         );
     }
 
-    let db = state.db.read().await;
-    let users = &db.users;
+    let db_guard = db.read().await;
+    let users = &db_guard.users;
     let exists = users.iter().any(|u| u.email == user_email);
-    drop(db);
+    drop(db_guard);
 
     if !exists {
         return (
@@ -397,6 +398,7 @@ async fn forgotPassword(
 
 async fn resetPassword(
     State(state): State<AuthState>,
+    Extension(db): Extension<DbState>,
     Json(payload): Json<ResetPasswordPayload>,
 ) -> impl IntoResponse {
     if payload.token.trim().is_empty() || payload.new_password.is_empty() {
@@ -427,8 +429,8 @@ async fn resetPassword(
         );
     };
 
-    let mut db = state.db.write().await;
-    let users = &mut db.users;
+    let mut db_guard = db.write().await;
+    let users = &mut db_guard.users;
     let Some(user) = users.iter_mut().find(|u| u.email == record.email) else {
         return (
             StatusCode::NOT_FOUND,
@@ -445,13 +447,13 @@ async fn resetPassword(
 }
 
 async fn changePassword(
-    State(state): State<AuthState>,
+    Extension(db): Extension<DbState>,
     Extension(oauth): Extension<OAuthServerState>,
     headers: HeaderMap,
     Json(payload): Json<ChangePasswordPayload>,
 ) -> impl IntoResponse {
     let Some(claims) =
-        resolve_bearer_claims(&headers, Some(&oauth), Some(&state.db)).await
+        resolve_bearer_claims(&headers, Some(&oauth), Some(&db)).await
     else {
         return (
             StatusCode::UNAUTHORIZED,
@@ -466,8 +468,8 @@ async fn changePassword(
         );
     }
 
-    let mut db = state.db.write().await;
-    let users = &mut db.users;
+    let mut db_guard = db.write().await;
+    let users = &mut db_guard.users;
     let Some(user) = users.iter_mut().find(|u| u.name == claims.sub) else {
         return (
             StatusCode::NOT_FOUND,

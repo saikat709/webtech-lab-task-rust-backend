@@ -1,28 +1,26 @@
 use crate::services::taskService;
 use crate::DbState;
-use axum::extract::Json;
-use axum::{Router, routing::{
-    get, patch
-}};
-use axum::http::StatusCode;
-use axum::extract::{Path, State};
+use axum::extract::{Extension, Json, Path};
 use axum::response::IntoResponse;
 use crate::models::task::CreateTaskPayload;
 use serde_json;
 
-pub fn taskHandler() -> Router<DbState> {
+use axum::{Router, routing::{get, patch}};
+use axum::http::StatusCode;
+
+pub fn taskHandler() -> Router {
     Router::new()
         .route("/", get(getAllTasksHandler).post(createTaskHandler))
         .route("/{id}", patch(updateTaskHandler).delete(deleteTaskHandler))
 }
 
-async fn getAllTasksHandler(State(shared_db): State<DbState>) -> impl IntoResponse {
+async fn getAllTasksHandler(Extension(shared_db): Extension<DbState>) -> impl IntoResponse {
     let tasks = taskService::getAllTasks(&shared_db).await;
     (StatusCode::OK, Json(tasks))
 }
 
 async fn createTaskHandler(
-    State(shared_db): State<DbState>,
+    Extension(shared_db): Extension<DbState>,
     Json(payload): Json<CreateTaskPayload>,
 ) -> impl IntoResponse {
     let task = taskService::createTask(payload.title, payload.description, &shared_db).await;
@@ -31,7 +29,7 @@ async fn createTaskHandler(
 
 async fn updateTaskHandler(
     Path(id): Path<i32>,
-    State(shared_db): State<DbState>,
+    Extension(shared_db): Extension<DbState>,
 ) -> impl IntoResponse {
     let _task = taskService::updateTask(id, None, None, None, &shared_db).await;
     (
@@ -42,7 +40,7 @@ async fn updateTaskHandler(
 
 async fn deleteTaskHandler(
     Path(id): Path<i32>,
-    State(shared_db): State<DbState>,
+    Extension(shared_db): Extension<DbState>,
 ) -> impl IntoResponse {
     let success = taskService::deleteTask(id, &shared_db).await;
     if success {
