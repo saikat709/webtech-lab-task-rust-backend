@@ -368,6 +368,10 @@
           <label for="newPassword">New Password</label>
           <input id="newPassword" type="password" placeholder="newpass123" value="newpass123" required autocomplete="new-password" />
         </div>
+        <div class="field">
+          <label for="confirmNewPassword">Confirm New Password</label>
+          <input id="confirmNewPassword" type="password" placeholder="newpass123" value="newpass123" required autocomplete="new-password" />
+        </div>
         <button class="btn btn-primary" id="resetBtn" type="submit">Reset Password</button>
       </form>
 
@@ -403,6 +407,10 @@
           <div class="field">
             <label for="changeNewPassword">New Password</label>
             <input id="changeNewPassword" type="password" placeholder="newpass123" value="newpass123" required autocomplete="new-password" />
+          </div>
+          <div class="field">
+            <label for="confirmChangeNewPassword">Confirm New Password</label>
+            <input id="confirmChangeNewPassword" type="password" placeholder="newpass123" value="newpass123" required autocomplete="new-password" />
           </div>
           <button class="btn btn-primary btn-sm" id="changePwBtn" type="submit">Update Password</button>
         </form>
@@ -712,6 +720,11 @@
       event.preventDefault();
       clearAlert();
       const new_password = document.getElementById("newPassword").value;
+      const confirm_password = document.getElementById("confirmNewPassword").value;
+      if (new_password !== confirm_password) {
+        showAlert("Passwords do not match.", "error");
+        return;
+      }
       const btn = document.getElementById("resetBtn");
       btn.disabled = true;
       try {
@@ -727,6 +740,7 @@
         }
         pendingResetToken = "";
         document.getElementById("newPassword").value = "";
+        document.getElementById("confirmNewPassword").value = "";
         showView("authView");
         setMode("login");
         showAlert(data.message || "Password reset successfully.", "success");
@@ -749,6 +763,11 @@
 
       const currentPassword = document.getElementById("currentPassword").value;
       const newPassword = document.getElementById("changeNewPassword").value;
+      const confirmPassword = document.getElementById("confirmChangeNewPassword").value;
+      if (newPassword !== confirmPassword) {
+        showAlert("Passwords do not match.", "error");
+        return;
+      }
       const btn = document.getElementById("changePwBtn");
       btn.disabled = true;
       try {
@@ -770,6 +789,7 @@
         }
         document.getElementById("currentPassword").value = "";
         document.getElementById("changeNewPassword").value = "";
+        document.getElementById("confirmChangeNewPassword").value = "";
         document.getElementById("changePasswordForm").classList.add("hidden");
         showAlert(data.message || "Password changed successfully.", "success");
       } catch (err) {

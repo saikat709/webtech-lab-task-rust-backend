@@ -1,5 +1,5 @@
 use crate::DbState;
-use crate::utils::hash;
+use crate::utils::{email, hash};
 use crate::utils::jwtUtils::Claims;
 use axum::Extension;
 use axum::Router;
@@ -14,6 +14,7 @@ use oxide_auth::primitives::issuer::{Issuer, TokenMap};
 use oxide_auth::primitives::registrar::{Client, ClientMap, ExactUrl, RegisteredUrl};
 use oxide_auth::primitives::scope::Scope;
 use oxide_auth_axum::{OAuthRequest, OAuthResponse};
+use std::collections::HashMap;
 use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 use tokio::sync::Mutex;
@@ -22,6 +23,7 @@ pub struct OAuthPrimitives {
     pub registrar: ClientMap,
     pub authorizer: AuthMap<RandomGenerator>,
     pub issuer: TokenMap<RandomGenerator>,
+    pub pending_sessions: HashMap<String, String>,
 }
 
 pub type OAuthServerState = Arc<Mutex<OAuthPrimitives>>;
@@ -55,6 +57,7 @@ pub fn create_oauth_state() -> OAuthServerState {
         registrar,
         authorizer: AuthMap::new(RandomGenerator::new(16)),
         issuer: TokenMap::new(RandomGenerator::new(16)),
+        pending_sessions: HashMap::new(),
     }))
 }
 
@@ -110,31 +113,14 @@ fn escape_html(input: &str) -> String {
         .replace('\'', "&#39;")
 }
 
-fn render_consent_page(
-    solicitation: &Solicitation,
-    query_string: &str,
-    error: Option<&str>,
-) -> OAuthResponse {
-    let grant = solicitation.pre_grant();
-    let client_id = escape_html(&grant.client_id);
-    let scope = escape_html(&grant.scope.to_string());
-    let action_url = if query_string.is_empty() {
-        "/oauth/authorize".to_string()
-    } else {
-        format!("/oauth/authorize?{query_string}")
-    };
-
-    let error_html = error
-        .map(|msg| format!(r#"<div class="alert">{}</div>"#, escape_html(msg)))
-        .unwrap_or_default();
-
+fn oauth_page_shell(title: &str, body_inner: &str) -> OAuthResponse {
     let html = format!(
         r#"<!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>OAuth 2.0 Authorize - TaskManager</title>
+  <title>{title}</title>
   <style>
     * {{ box-sizing: border-box; margin: 0; padding: 0; }}
     body {{
@@ -166,6 +152,7 @@ fn render_consent_page(
       font-size: 0.85rem;
       margin-bottom: 18px;
       color: #cbd5e1;
+      line-height: 1.5;
     }}
     .field {{ margin-bottom: 14px; }}
     label {{ display: block; font-size: 0.82rem; color: #cbd5e1; margin-bottom: 6px; }}
@@ -205,12 +192,37 @@ fn render_consent_page(
 </head>
 <body>
   <div class="card">
-    <h1>Authorize Application</h1>
-    <p class="subtitle">First-party OAuth 2.0 Authorization (oxide-auth)</p>
-    <div class="scope-box">
-      <div><strong>Client:</strong> {client_id}</div>
-      <div><strong>Scope:</strong> {scope}</div>
-    </div>
+    {body_inner}
+  </div>
+</body>
+</html>"#
+    );
+
+    OAuthResponse::default()
+        .content_type("text/html; charset=utf-8")
+        .map(|r| r.body(&html))
+        .unwrap_or_default()
+}
+
+fn render_login_page(
+    solicitation: &Solicitation,
+    query_string: &str,
+    error: Option<&str>,
+) -> OAuthResponse {
+    let grant = solicitation.pre_grant();
+    let client_id = escape_html(&grant.client_id);
+    let action_url = if query_string.is_empty() {
+        "/oauth/authorize".to_string()
+    } else {
+        format!("/oauth/authorize?{query_string}")
+    };
+    let error_html = error
+        .map(|msg| format!(r#"<div class="alert">{}</div>"#, escape_html(msg)))
+        .unwrap_or_default();
+
+    let body = format!(
+        r#"<h1>OAuth 2.0 Login</h1>
+    <p class="subtitle">Sign in to continue to {client_id}</p>
     <form method="post" action="{action_url}">
       <div class="field">
         <label for="email">Email or Username</label>
@@ -221,20 +233,51 @@ fn render_consent_page(
         <input id="password" name="password" type="password" placeholder="user123" value="user123" required />
       </div>
       <div class="actions">
-        <button class="btn btn-primary" type="submit" name="decision" value="allow">Authorize</button>
-        <button class="btn btn-secondary" type="submit" name="decision" value="deny" formnovalidate>Deny</button>
+        <button class="btn btn-primary" type="submit">Login</button>
       </div>
     </form>
-    {error_html}
-  </div>
-</body>
-</html>"#
+    {error_html}"#
     );
 
-    OAuthResponse::default()
-        .content_type("text/html; charset=utf-8")
-        .map(|r| r.body(&html))
-        .unwrap_or_default()
+    oauth_page_shell("OAuth 2.0 Login - TaskManager", &body)
+}
+
+fn render_authorize_page(
+    solicitation: &Solicitation,
+    query_string: &str,
+    user_name: &str,
+    user_email: &str,
+    session_token: &str,
+) -> OAuthResponse {
+    let grant = solicitation.pre_grant();
+    let client_id = escape_html(&grant.client_id);
+    let scope = escape_html(&grant.scope.to_string());
+    let name_esc = escape_html(user_name);
+    let email_esc = escape_html(user_email);
+    let token_esc = escape_html(session_token);
+    let action_url = if query_string.is_empty() {
+        "/oauth/authorize".to_string()
+    } else {
+        format!("/oauth/authorize?{query_string}")
+    };
+
+    let body = format!(
+        r#"<h1>Authorize Application</h1>
+    <p class="subtitle">Signed in as <strong>{name_esc}</strong> ({email_esc})</p>
+    <div class="scope-box">
+      <div><strong>Client:</strong> {client_id}</div>
+      <div><strong>Scope:</strong> {scope}</div>
+    </div>
+    <form method="post" action="{action_url}">
+      <input type="hidden" name="session_token" value="{token_esc}" />
+      <div class="actions">
+        <button class="btn btn-primary" type="submit" name="decision" value="allow">Authorize</button>
+        <button class="btn btn-secondary" type="submit" name="decision" value="deny">Deny</button>
+      </div>
+    </form>"#
+    );
+
+    oauth_page_shell("Authorize Application - TaskManager", &body)
 }
 
 fn build_query_string(req: &OAuthRequest) -> String {
@@ -285,6 +328,7 @@ async fn authorize_get(
         registrar,
         authorizer,
         issuer,
+        ..
     } = &mut *guard;
 
     let endpoint = Generic {
@@ -292,7 +336,7 @@ async fn authorize_get(
         authorizer: &mut *authorizer,
         issuer: &mut *issuer,
         solicitor: FnSolicitor(|_: &mut OAuthRequest, solicitation: Solicitation| {
-            OwnerConsent::InProgress(render_consent_page(&solicitation, &query_string, None))
+            OwnerConsent::InProgress(render_login_page(&solicitation, &query_string, None))
         }),
         scopes: Vacant,
         response: Vacant,
@@ -310,30 +354,48 @@ async fn authorize_post(
     let decision = req
         .body()
         .and_then(|b| b.unique_value("decision"))
-        .map(|v| v.into_owned())
-        .unwrap_or_else(|| "allow".to_string());
-
-    let identifier = req
+        .map(|v| v.into_owned());
+    let session_token = req
         .body()
-        .and_then(|b| b.unique_value("email"))
-        .map(|v| v.trim().to_string())
-        .unwrap_or_default();
+        .and_then(|b| b.unique_value("session_token"))
+        .map(|v| v.into_owned());
 
-    let password = req
-        .body()
-        .and_then(|b| b.unique_value("password"))
-        .map(|v| v.into_owned())
-        .unwrap_or_default();
-
-    enum AuthDecision {
-        Allow(String),
+    enum AuthStep {
+        Authorize(String),
         Deny,
+        ConsentPrompt {
+            name: String,
+            email: String,
+            session_token: String,
+        },
         Invalid(String),
     }
 
-    let outcome = if decision == "deny" {
-        AuthDecision::Deny
+    let outcome = if let Some(ref dec) = decision {
+        let mut guard = oauth.lock().await;
+        let owner = session_token
+            .as_deref()
+            .and_then(|tok| guard.pending_sessions.remove(tok));
+        if dec == "deny" {
+            AuthStep::Deny
+        } else if let Some(owner_id) = owner {
+            AuthStep::Authorize(owner_id)
+        } else {
+            AuthStep::Invalid("Authorization session expired. Please log in again.".to_string())
+        }
     } else {
+        let identifier = req
+            .body()
+            .and_then(|b| b.unique_value("email"))
+            .map(|v| v.trim().to_string())
+            .unwrap_or_default();
+
+        let password = req
+            .body()
+            .and_then(|b| b.unique_value("password"))
+            .map(|v| v.into_owned())
+            .unwrap_or_default();
+
         let db_guard = db.read().await;
         match db_guard
             .users
@@ -342,12 +404,21 @@ async fn authorize_post(
         {
             Some(user) if !user.hash.is_empty() && hash::verifyHash(&password, &user.hash) => {
                 if !user.verified {
-                    AuthDecision::Invalid("Email is not verified.".to_string())
+                    AuthStep::Invalid("Email is not verified.".to_string())
                 } else {
-                    AuthDecision::Allow(user.name.clone())
+                    let tok = email::generate_token();
+                    let name = user.name.clone();
+                    let user_email = user.email.clone();
+                    drop(db_guard);
+                    oauth.lock().await.pending_sessions.insert(tok.clone(), name.clone());
+                    AuthStep::ConsentPrompt {
+                        name,
+                        email: user_email,
+                        session_token: tok,
+                    }
                 }
             }
-            _ => AuthDecision::Invalid("Invalid email/username or password.".to_string()),
+            _ => AuthStep::Invalid("Invalid email/username or password.".to_string()),
         }
     };
 
@@ -356,6 +427,7 @@ async fn authorize_post(
         registrar,
         authorizer,
         issuer,
+        ..
     } = &mut *guard;
 
     let endpoint = Generic {
@@ -363,10 +435,21 @@ async fn authorize_post(
         authorizer: &mut *authorizer,
         issuer: &mut *issuer,
         solicitor: FnSolicitor(|_: &mut OAuthRequest, solicitation: Solicitation| match &outcome {
-            AuthDecision::Allow(owner_id) => OwnerConsent::Authorized(owner_id.clone()),
-            AuthDecision::Deny => OwnerConsent::Denied,
-            AuthDecision::Invalid(msg) => {
-                OwnerConsent::InProgress(render_consent_page(&solicitation, &query_string, Some(msg)))
+            AuthStep::Authorize(owner_id) => OwnerConsent::Authorized(owner_id.clone()),
+            AuthStep::Deny => OwnerConsent::Denied,
+            AuthStep::ConsentPrompt {
+                name,
+                email,
+                session_token,
+            } => OwnerConsent::InProgress(render_authorize_page(
+                &solicitation,
+                &query_string,
+                name,
+                email,
+                session_token,
+            )),
+            AuthStep::Invalid(msg) => {
+                OwnerConsent::InProgress(render_login_page(&solicitation, &query_string, Some(msg)))
             }
         }),
         scopes: Vacant,
@@ -391,6 +474,7 @@ async fn token_endpoint(
         registrar,
         authorizer,
         issuer,
+        ..
     } = &mut *guard;
 
     let endpoint = Generic {

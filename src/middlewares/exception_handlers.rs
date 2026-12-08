@@ -17,5 +17,3 @@ pub async fn global_exception_handler(req: Request, next: Next) -> Response {
     }
     response
 }
-
-
