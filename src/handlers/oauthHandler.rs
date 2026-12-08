@@ -87,6 +87,20 @@ pub async fn validate_oauth_token(
     })
 }
 
+pub async fn revoke_oauth_tokens(
+    oauth: &OAuthServerState,
+    access_token: Option<&str>,
+    refresh_token: Option<&str>,
+) {
+    let mut guard = oauth.lock().await;
+    if let Some(tok) = access_token.filter(|t| !t.is_empty()) {
+        guard.issuer.revoke(tok);
+    }
+    if let Some(ref_tok) = refresh_token.filter(|t| !t.is_empty()) {
+        guard.issuer.revoke(ref_tok);
+    }
+}
+
 fn escape_html(input: &str) -> String {
     input
         .replace('&', "&amp;")

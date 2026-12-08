@@ -830,7 +830,21 @@
       }
     }
 
-    function logout() {
+    async function logout() {
+      const token = localStorage.getItem("token");
+      const refreshToken = localStorage.getItem("refresh_token");
+      if (token) {
+        try {
+          await fetch(`${API}/auth/logout`, {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+            body: JSON.stringify({ refresh_token: refreshToken || null }),
+          });
+        } catch (_) {}
+      }
       localStorage.removeItem("token");
       localStorage.removeItem("refresh_token");
       localStorage.removeItem("auth_mode");

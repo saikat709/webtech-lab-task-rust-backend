@@ -23,6 +23,12 @@ pub async fn resolve_bearer_claims(
 ) -> Option<Claims> {
     let token = extract_bearer_token(headers)?;
 
+    if let Some(app_db) = db {
+        if app_db.read().await.revoked_tokens.contains(token) {
+            return None;
+        }
+    }
+
     if let Some(claims) = jwtUtils::decodeJwt(token) {
         return Some(claims);
     }

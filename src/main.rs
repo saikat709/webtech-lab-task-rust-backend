@@ -17,12 +17,14 @@ use axum::{
     response::{Html, IntoResponse},
     routing::get,
 };
+use std::collections::HashSet;
 use std::sync::Arc;
 use tokio::sync::RwLock;
 
 pub struct AppDb {
     pub tasks: Vec<Task>,
     pub users: Vec<User>,
+    pub revoked_tokens: HashSet<String>,
 }
 
 pub type DbState = Arc<RwLock<AppDb>>;
@@ -40,6 +42,7 @@ async fn main() {
     let shared_db = Arc::new(RwLock::new(AppDb {
         tasks: Vec::new(),
         users: authHandler::seed_users(),
+        revoked_tokens: HashSet::new(),
     }));
     let shared_oauth = oauthHandler::create_oauth_state();
 
@@ -60,7 +63,10 @@ async fn main() {
         .layer(Extension(shared_db))
         .layer(Extension(shared_oauth));
 
-    let port = 3000; // 3456;
+    let port: u16 = std::env::var("PORT")
+        .ok()
+        .and_then(|p| p.parse().ok())
+        .unwrap_or(3000);
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))
         .await
         .unwrap();

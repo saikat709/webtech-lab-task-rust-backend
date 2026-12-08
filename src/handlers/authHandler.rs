@@ -1,6 +1,6 @@
 use crate::DbState;
-use crate::handlers::oauthHandler::OAuthServerState;
-use crate::middlewares::auth::resolve_bearer_claims;
+use crate::handlers::oauthHandler::{self, OAuthServerState};
+use crate::middlewares::auth::{extract_bearer_token, resolve_bearer_claims};
 use crate::models::user::{
     ChangePasswordPayload, ForgotPasswordPayload, LoginPayload, RegisterPayload,
     ResetPasswordPayload, User,
@@ -34,6 +34,11 @@ pub struct VerifyEmailQuery {
     pub token: String,
 }
 
+#[derive(Deserialize, Default)]
+pub struct LogoutPayload {
+    pub refresh_token: Option<String>,
+}
+
 fn now_secs() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -41,8 +46,16 @@ fn now_secs() -> u64 {
         .unwrap_or(0)
 }
 
-fn base_url() -> String {
-    std::env::var("APP_BASE_URL").unwrap_or_else(|_| "http://localhost:3456".to_string())
+fn base_url_from_headers(headers: &HeaderMap) -> String {
+    if let Some(host) = headers.get("host").and_then(|v| v.to_str().ok()).filter(|s| !s.is_empty()) {
+        let scheme = headers
+            .get("x-forwarded-proto")
+            .and_then(|v| v.to_str().ok())
+            .filter(|s| !s.is_empty())
+            .unwrap_or("http");
+        return format!("{scheme}://{host}");
+    }
+    std::env::var("APP_BASE_URL").unwrap_or_else(|_| "http://localhost:3000".to_string())
 }
 
 fn wants_json(headers: &HeaderMap) -> bool {
@@ -85,6 +98,7 @@ pub fn authHandler(db: DbState) -> Router {
     Router::new()
         .route("/register", post(registerUser))
         .route("/login", post(loginUser))
+        .route("/logout", post(logoutUser))
         .route("/me", get(currentUser))
         .route("/verify-email", get(verifyEmail))
         .route("/forgot-password", post(forgotPassword))
@@ -95,6 +109,7 @@ pub fn authHandler(db: DbState) -> Router {
 
 async fn registerUser(
     State(state): State<AuthState>,
+    headers: HeaderMap,
     Json(payload): Json<RegisterPayload>,
 ) -> impl IntoResponse {
     let name = payload.name.trim().to_string();
@@ -149,7 +164,11 @@ async fn registerUser(
         },
     );
 
-    let verify_link = format!("{}/auth/verify-email?token={}", base_url(), token);
+    let verify_link = format!(
+        "{}/auth/verify-email?token={}",
+        base_url_from_headers(&headers),
+        token
+    );
     let body = format!(
         "Welcome to TaskManager!\n\nPlease verify your email by clicking the link below:\n{}\n\nThis link expires in 24 hours.",
         verify_link
@@ -275,6 +294,32 @@ async fn loginUser(
     (StatusCode::OK, Json(serde_json::json!({ "token": token })))
 }
 
+async fn logoutUser(
+    State(state): State<AuthState>,
+    Extension(oauth): Extension<OAuthServerState>,
+    headers: HeaderMap,
+    payload: Option<Json<LogoutPayload>>,
+) -> impl IntoResponse {
+    let access_token = extract_bearer_token(&headers).map(str::to_string);
+    let refresh_token = payload.and_then(|Json(p)| p.refresh_token);
+
+    if let Some(ref tok) = access_token {
+        state.db.write().await.revoked_tokens.insert(tok.clone());
+    }
+
+    oauthHandler::revoke_oauth_tokens(
+        &oauth,
+        access_token.as_deref(),
+        refresh_token.as_deref(),
+    )
+    .await;
+
+    (
+        StatusCode::OK,
+        Json(serde_json::json!({ "message": "Logged out successfully" })),
+    )
+}
+
 async fn currentUser(
     State(state): State<AuthState>,
     Extension(oauth): Extension<OAuthServerState>,
@@ -297,6 +342,7 @@ async fn currentUser(
 
 async fn forgotPassword(
     State(state): State<AuthState>,
+    headers: HeaderMap,
     Json(payload): Json<ForgotPasswordPayload>,
 ) -> impl IntoResponse {
     let user_email = payload.email.trim().to_lowercase();
@@ -328,7 +374,7 @@ async fn forgotPassword(
         },
     );
 
-    let reset_link = format!("{}/?reset_token={}", base_url(), token);
+    let reset_link = format!("{}/?reset_token={}", base_url_from_headers(&headers), token);
     let body = format!(
         "TaskManager Password Reset\n\nClick the link below to reset your password:\n{}\n\nOr use this reset token: {}\n\nThis token expires in 15 minutes.",
         reset_link, token
